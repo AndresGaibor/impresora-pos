@@ -5,8 +5,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$process = Start-Process -FilePath $Executable -ArgumentList "--port=$Port" -PassThru
+$process = $null
+$previousPort = $env:PORT
+$env:PORT = [string]$Port
 try {
+  $process = Start-Process -FilePath $Executable -PassThru
   $deadline = (Get-Date).AddSeconds(30)
   do {
     Start-Sleep -Milliseconds 250
@@ -41,5 +44,6 @@ try {
   "Sampled CPU percent: $cpu (ceiling <= 0.2%)"
   if ($cpu -gt 0.2 -or $rss -gt 60 -or $suspicious) { throw 'Resource smoke criteria failed' }
 } finally {
-  if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+  if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id -Force }
+  if ($null -eq $previousPort) { Remove-Item Env:PORT -ErrorAction SilentlyContinue } else { $env:PORT = $previousPort }
 }
