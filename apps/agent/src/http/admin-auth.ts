@@ -1,39 +1,44 @@
 import type { Database } from 'bun:sqlite';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { secureCredentialFile } from './credential-permissions';
 
 export function provisionAdminCredential(db: Database, path: string): string | null {
   mkdirSync(dirname(path), { recursive: true });
-  db.exec('PRAGMA busy_timeout = 100');
+  db.exec(process.platform === 'win32' ? 'PRAGMA busy_timeout = 2000' : 'PRAGMA busy_timeout = 100');
   for (let attempt = 0; attempt < 8; attempt++) {
     let token = '';
+    let created = false;
     try {
       db.exec('BEGIN IMMEDIATE');
       const current = db.query('SELECT token_hash FROM admin_credentials WHERE id = 1').get() as { token_hash: string } | null;
       if (current) {
         if (!existsSync(path)) throw new Error('ADMIN_CREDENTIAL_FILE_MISSING');
-        if ((statSync(path).mode & 0o777) !== 0o600) chmodSync(path, 0o600);
+        secureCredentialFile(path);
         const fileToken = readFileSync(path, 'utf8').trim();
         if (!safeEqual(hashAdminToken(fileToken), current.token_hash)) throw new Error('ADMIN_CREDENTIAL_INCONSISTENT');
         db.exec('COMMIT');
         return null;
       }
       if (existsSync(path)) {
-        if ((statSync(path).mode & 0o777) !== 0o600) chmodSync(path, 0o600);
+        secureCredentialFile(path);
         throw new Error('ADMIN_CREDENTIAL_FILE_EXISTS');
       }
       const bytes = new Uint8Array(32);
       crypto.getRandomValues(bytes);
       token = Buffer.from(bytes).toString('base64url');
       db.query('INSERT INTO admin_credentials (id, token_hash) VALUES (1, ?)').run(hashAdminToken(token));
-      writeFileSync(path, `${token}\n`, { mode: 0o600, flag: 'wx' });
-      chmodSync(path, 0o600);
+      // Create an empty exclusive file, secure it, and only then write the secret.
+      writeFileSync(path, '', { mode: 0o600, flag: 'wx' });
+      created = true;
+      secureCredentialFile(path);
+      writeFileSync(path, `${token}\n`, { flag: 'r+' });
       db.exec('COMMIT');
       return token;
     } catch (error) {
       try { db.exec('ROLLBACK'); } catch {}
-      try { if (token && readFileSync(path, 'utf8').trim() === token) unlinkSync(path); } catch {}
+      try { if (created) { const content = readFileSync(path, 'utf8').trim(); if (!content || content === token) unlinkSync(path); } } catch {}
       if (!isBusyError(error) || attempt === 7) throw error;
       const delayMs = 5 * 2 ** attempt;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);

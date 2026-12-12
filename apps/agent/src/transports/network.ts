@@ -56,6 +56,10 @@ export class NetworkPrinterTransport {
     });
   }
 
+  protected connect(device: NetworkDevice): Socket {
+    return createConnection({ host: device.host, port: device.port });
+  }
+
   async print(device: PrinterDevice, bytes: Uint8Array): Promise<SendResult> {
     if (device.kind !== 'network') {
       return { success: false, bytesSent: 0 };
@@ -65,7 +69,7 @@ export class NetworkPrinterTransport {
 
     return new Promise((resolve, reject) => {
       let rejected = false;
-      const socket = createConnection({ host: nd.host, port: nd.port });
+      const socket = this.connect(nd);
 
       this.activeSockets.push(socket);
 

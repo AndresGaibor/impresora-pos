@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { createServer } from 'node:net';
+import { createServer, type Socket } from 'node:net';
+import { EventEmitter } from 'node:events';
 import { NetworkPrinterTransport } from '../src/transports/network';
 import { PRINTER_NOT_FOUND, NETWORK_TIMEOUT } from '@impresora-pos/printer-core/src/errors';
 import type { NetworkDevice } from '@impresora-pos/printer-core/src/types';
@@ -77,28 +78,25 @@ describe('NetworkPrinterTransport', () => {
   });
 
   test('print maps timeout to NETWORK_TIMEOUT', async () => {
+    // Deterministically exercise a connection that never completes. Real
+    // loopback success/refusal are covered separately; OS buffer sizes vary.
+    let destroyed = false;
     class ShortTimeoutTransport extends NetworkPrinterTransport {
-      readonly printTimeoutMs = 5;
+      readonly printTimeoutMs = 10;
+      protected connect(_device: NetworkDevice): Socket {
+        return Object.assign(new EventEmitter(), {
+          readyState: 'opening',
+          destroy: () => { destroyed = true; },
+        }) as unknown as Socket;
+      }
     }
-
     const shortTransport = new ShortTimeoutTransport();
-    const server = createServer((socket) => {
-      socket.pause();
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const port = (server.address() as { port: number }).port;
-
-    const largeBytes = new Uint8Array(1024 * 1024 * 10);
-    largeBytes.fill(0xAA);
-
-    const device = { kind: 'network' as const, host: '127.0.0.1', port };
-
-    await expect(shortTransport.print(device, largeBytes)).rejects.toMatchObject({
-      code: NETWORK_TIMEOUT,
-    });
-
-    shortTransport.close();
-    server.close();
+    try {
+      await expect(shortTransport.print({ kind: 'network', host: '127.0.0.1', port: 9100 }, new Uint8Array([0x1b, 0x40]))).rejects.toMatchObject({ code: NETWORK_TIMEOUT });
+      expect(destroyed).toBe(true);
+    } finally {
+      shortTransport.close();
+    }
   }, { timeout: 30000 });
 
   test('multiple prints clean up sockets after each operation', async () => {
