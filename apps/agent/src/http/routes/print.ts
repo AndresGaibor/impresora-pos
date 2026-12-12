@@ -149,7 +149,15 @@ export function createPrintRouter(
        const auth = verifyAuth(ctx, approvedOrigins, stored?.tokenHash ?? null, stored?.origin ?? null);
        if (!auth.valid) return errorResponse(auth.code ?? 'INVALID_TOKEN', 'Authentication failed', requestId, auth.code === 'FORBIDDEN_ORIGIN' ? 403 : 401);
 
-      const jobId = params['jobId']!;
+      let jobId: string;
+      try {
+        jobId = decodeURIComponent(params['jobId']!);
+      } catch {
+        return errorResponse('VALIDATION_ERROR', 'Invalid job identifier', requestId, 400);
+      }
+      if (!jobId || jobId.length > 128) {
+        return errorResponse('VALIDATION_ERROR', 'Invalid job identifier', requestId, 400);
+      }
       const status = await jobService.getStatus(jobId);
       if (!status) {
         return errorResponse('NOT_FOUND', 'Job not found', requestId, 404);
