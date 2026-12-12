@@ -77,13 +77,14 @@ test('real HTTP client, pairing and TCP capture preserve 58/80mm diagnostics and
     // just a successful transport response. Never print fiscal credentials.
     for (const width of [58, 80] as const) {
       const receipt = {
-        schemaVersion: 1 as const, jobId: `receipt-${width}`, type: 'receipt' as const,
+        schemaVersion: 1 as const, jobId: `receipt:qa:${width}:original`, type: 'receipt' as const,
         templateId: 'pos-confirmacion-no-fiscal-v1', printerProfileId: `p${width}`,
         data: { title: 'REF QA-0001', lines: [{ description: 'Producto QA', amount: '12.50' }], total: '12.50', currency: 'USD' },
         actions: { openDrawer: false, cut: false },
       };
       expect(await receiptClient.print(receipt)).toMatchObject({ state: 'SENT' });
       expect(await receiptClient.print(receipt)).toMatchObject({ state: 'SENT' });
+      expect(await receiptClient.getJob(receipt.jobId)).toMatchObject({ jobId: receipt.jobId, state: 'SENT' });
       const n = width === 58 ? 4 : 5;
       await waitFor(n);
       const b = received[n - 1]!;
