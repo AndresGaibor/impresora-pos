@@ -6,6 +6,7 @@ import { TemplateRepository } from '../db/repositories/templates';
 import { PrinterProfileSchema, type PrinterTransport, type PrinterDevice, type PrinterProfile } from '@impresora-pos/printer-core/src/types';
 import { resolveLayout, encodeEscPos } from '@impresora-pos/renderer';
 import { BUILTIN_TEMPLATES, TemplateDefinitionSchema, type TemplateDefinition } from '@impresora-pos/templates';
+import { ReceiptPrintDataSchema } from '@impresora-pos/contracts';
 import { PerProfileQueue, type QueuedJob } from './queue';
 
 const PRINTER_SEND_FAILED = 'PRINTER_SEND_FAILED';
@@ -274,7 +275,19 @@ export class JobService {
     } catch {
       throw new Error('INVALID_TEMPLATE_DEFINITION');
     }
-    const data = (job.payload ?? {}) as Record<string, unknown>;
+    let data = (job.payload ?? {}) as Record<string, unknown>;
+    if (job.templateId === 'pos-confirmacion-no-fiscal-v1') {
+      if (job.type !== 'receipt') throw new Error('RECEIPT_TYPE_REQUIRED');
+      const receipt = ReceiptPrintDataSchema.parse(data);
+      if (receipt.currency !== 'USD' || !receipt.total || !/^\d+\.\d{2}$/.test(receipt.total)) {
+        throw new Error('RECEIPT_TOTAL_REQUIRED');
+      }
+      data = {
+        documentNumber: receipt.title,
+        items: receipt.lines.map(line => ({ name: line.description, total: line.amount })),
+        totals: { total: 'USD ' + receipt.total },
+      };
+    }
     const layout = resolveLayout(definition, data, profile);
     return encodeEscPos(layout, profile, {
       cut: job.actions?.cut ?? profile.cut,

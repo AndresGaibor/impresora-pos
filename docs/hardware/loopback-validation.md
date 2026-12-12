@@ -15,3 +15,7 @@ bun run check:release
 ```
 
 No es prueba de navegador ni LNA, de instalación NSIS, impresión física, USB, papel, cutter o spooler Windows. Windows CI debe pasar antes de publicar artefactos. No es una integración completa con El Cáliz, no contiene RUC propios ni emisión SRI, no crea ventas ni comprobantes fiscales. La plantilla fiscal y su mapeo requieren homologación independiente.
+
+## Confirmación de venta no fiscal
+
+La plantilla explícita `pos-confirmacion-no-fiscal-v1` recibe ReceiptPrintData; adapta referencia, líneas e importe USD al renderer. Lleva aviso fijo "NO ES FACTURA NI RIDE". No emite documentos SRI ni sustituye RIDE. La prueba TCP con cliente oficial acredita referencia, detalle, total y deduplicación para 58 y 80 mm. No activa el cajón ni corte cuando las acciones declaran false. Hardware real pendiente.
