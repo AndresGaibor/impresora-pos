@@ -12,6 +12,7 @@ import { startServer } from '../src/http/server';
 import { hashToken } from '../src/http/pairing';
 
 const origin = 'https://erp-pos.test.invalid';
+const receiptOrigin = 'https://receipt-pos.test.invalid';
 
 test('real HTTP client, pairing and TCP capture preserve 58/80mm diagnostics and deduplicate jobs', async () => {
   const root = mkdtempSync(join(tmpdir(), 'impresora-loopback-'));
@@ -36,7 +37,7 @@ test('real HTTP client, pairing and TCP capture preserve 58/80mm diagnostics and
     for (const width of [58, 80] as const) {
       profiles.save({ id: `p${width}`, name: `Emulator ${width}`, connection: { type: 'network', host: '127.0.0.1', port }, paperWidthMm: width, profileData: { cut: true } });
     }
-    agent = await startServer({ hostname: '127.0.0.1', port: 0, allowEphemeralPort: true, db, pairingRepo: pairings, approvedOrigins: [origin], adminCredentialPath: join(root, 'admin.token') });
+    agent = await startServer({ hostname: '127.0.0.1', port: 0, allowEphemeralPort: true, db, pairingRepo: pairings, approvedOrigins: [origin, receiptOrigin], adminCredentialPath: join(root, 'admin.token') });
     const store = memoryTokenStore();
     const baseUrl = `http://127.0.0.1:${agent.port}`;
     const client = new ImpresoraPosClient({ origin, baseUrl, tokenStore: store });
@@ -68,12 +69,36 @@ test('real HTTP client, pairing and TCP capture preserve 58/80mm diagnostics and
     expect(received[2]!.includes(Buffer.from([0x1d, 0x56]))).toBe(true); // cut
     jobs.markUnknown('qa-reprint');
     expect(await client.print(reprint)).toMatchObject({ state: 'UNKNOWN' });
+    const receiptClient = new ImpresoraPosClient({ origin: receiptOrigin, baseUrl });
+    const receiptCode = crypto.randomUUID();
+    agent.pairingService.registerPairingCode(receiptCode, receiptOrigin);
+    await receiptClient.pair(receiptCode);
+    // A confirmed sale summary is explicitly non-fiscal; assert real bytes, not
+    // just a successful transport response. Never print fiscal credentials.
+    for (const width of [58, 80] as const) {
+      const receipt = {
+        schemaVersion: 1 as const, jobId: `receipt-${width}`, type: 'receipt' as const,
+        templateId: 'pos-confirmacion-no-fiscal-v1', printerProfileId: `p${width}`,
+        data: { title: 'REF QA-0001', lines: [{ description: 'Producto QA', amount: '12.50' }], total: '12.50', currency: 'USD' },
+        actions: { openDrawer: false, cut: false },
+      };
+      expect(await receiptClient.print(receipt)).toMatchObject({ state: 'SENT' });
+      expect(await receiptClient.print(receipt)).toMatchObject({ state: 'SENT' });
+      const n = width === 58 ? 4 : 5;
+      await waitFor(n);
+      const b = received[n - 1]!;
+      expect(b.includes(Buffer.from('NO ES FACTURA NI RIDE'))).toBe(true);
+      expect(b.includes(Buffer.from('REF QA-0001'))).toBe(true);
+      expect(b.includes(Buffer.from('Producto QA'))).toBe(true);
+      expect(b.includes(Buffer.from('TOTAL: USD 12.50'))).toBe(true);
+      expect(b.includes(Buffer.from([0x1d, 0x56]))).toBe(false);
+    }
     const wrong = new ImpresoraPosClient({ origin: 'https://otro.test.invalid', baseUrl, tokenStore: store });
     await expect(wrong.print({ ...reprint, jobId: 'qa-forbidden' })).rejects.toBeDefined();
     pairings.revoke(hashToken(store.get()!));
     await expect(client.print({ ...reprint, jobId: 'qa-revoked' })).rejects.toMatchObject({ code: 'PAIRING_REQUIRED' });
     await Bun.sleep(30);
-    expect(received.length).toBe(3);
+    expect(received.length).toBe(5);
     expect(jobs.find('qa-forbidden')).toBeNull();
     expect(jobs.find('qa-revoked')).toBeNull();
   } finally {

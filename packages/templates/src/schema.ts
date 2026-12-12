@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ecuadorInvoice80 } from './builtins/ecuador-invoice-80-v1';
 import { ecuadorInvoice58 } from './builtins/ecuador-invoice-58-v1';
+import { posConfirmacionNoFiscal } from './builtins/pos-confirmacion-no-fiscal-v1';
 import { simpleReceipt } from './builtins/simple-receipt-v1';
 import { printerDiagnosticV1 } from './builtins/printer-diagnostic-v1';
 
@@ -250,6 +251,7 @@ function deepFreeze<T>(obj: T): T {
 const builtinTemplatesRaw: Record<string, TemplateDefinition> = {
   'ecuador-invoice-80-v1': { ...ecuadorInvoice80, blocks: [...ecuadorInvoice80.blocks] },
   'ecuador-invoice-58-v1': { ...ecuadorInvoice58, blocks: [...ecuadorInvoice58.blocks] },
+  'pos-confirmacion-no-fiscal-v1': { ...posConfirmacionNoFiscal, blocks: [...posConfirmacionNoFiscal.blocks] },
   'simple-receipt-v1': { ...simpleReceipt, blocks: [...simpleReceipt.blocks] },
   'printer-diagnostic-v1': { ...printerDiagnosticV1, blocks: [...printerDiagnosticV1.blocks] },
 };
