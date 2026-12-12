@@ -1,7 +1,7 @@
 name: Windows CI
 on:
   pull_request:
-    paths: ['apps/agent/**', 'apps/gui/**', 'native/**', 'scripts/windows/**', 'electron-builder.yml']
+    paths: ['apps/agent/**', 'apps/gui/**', 'native/**', 'scripts/windows/**', 'electron-builder.yml', '.github/workflows/windows-ci.yml', 'package.json', 'bun.lock', 'packages/**']
   push:
     branches: [main]
 jobs:
@@ -13,4 +13,15 @@ jobs:
         with: { bun-version: '1.4.0' }
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - name: Publish standalone Windows spooler helper
+        run: dotnet publish native/windows-print-helper/PrinterHelper.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o native/windows-print-helper/out
       - run: bun run build:agent
+      - name: Verify packaged helper protocol (no physical printer)
+        shell: pwsh
+        run: |
+          $raw = '{"cmd":"list"}' | & ./dist/windows/helper.exe
+          if ($LASTEXITCODE -ne 0) { throw "Helper list failed: $LASTEXITCODE" }
+          $result = $raw | ConvertFrom-Json
+          if ($result.ok -ne $true -or -not $result.PSObject.Properties['printers']) { throw 'Invalid helper response' }

@@ -29,7 +29,7 @@ Requires .NET SDK 8.0 on Windows.
 
 ```powershell
 cd native/windows-print-helper
-dotnet build -c Release -o out
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out
 ```
 
 Output: `out/helper.exe` (matches the path expected by `system-helper-client.ts`).
@@ -45,4 +45,4 @@ The project uses deterministic build settings (`<Deterministic>true</Determinist
 
 ## Build on Windows (verification only - compiled binary not committed)
 
-This helper has NOT been compiled or tested on Windows in this repository. Build verification is pending.
+CI publishes a self-contained win-x64 executable, packages it with the agent, and checks the list protocol. A passing CI run is required; physical printing remains separate.
