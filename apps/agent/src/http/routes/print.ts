@@ -96,6 +96,11 @@ export function createPrintRouter(
             type: job.type,
             profileId: job.printerProfileId ?? 'p1',
             payload: job.data,
+            ...(job.templateId ? { templateId: job.templateId } : {}),
+            ...(job.actions ? { actions: {
+              ...(job.actions.cut !== undefined ? { cut: job.actions.cut } : {}),
+              ...(job.actions.openDrawer !== undefined ? { openDrawer: job.actions.openDrawer } : {}),
+            } } : {}),
             reprintOf: job.reprintOf ?? null,
           });
         } catch (err) {

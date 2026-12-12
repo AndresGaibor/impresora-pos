@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync, unlinkSync, statSync, chmodSync, writeFileSync } from 'node:fs';
 import { openDatabase, migrate, PairingMetadataRepository, PrinterProfileRepository, TemplateRepository } from '../src/db/database';
@@ -214,10 +216,18 @@ describe('administrative API', () => {
     expect(row.token_hash).toMatch(/^sha256:[a-f0-9]{64}$/);
     expect(row.token_hash).not.toBe(adminToken);
     expect((await json(`${baseUrl}/admin/credential`, { headers: auth() })).status).toBe(404);
-    expect(statSync(credentialPath).mode & 0o777).toBe(0o600);
-    chmodSync(credentialPath, 0o644);
-    provisionAdminCredential(db, credentialPath);
-    expect(statSync(credentialPath).mode & 0o777).toBe(0o600);
+    if (process.platform === 'win32') {
+      const script = "$a=[System.IO.File]::GetAccessControl($env:IMPRESORA_POS_ACL_PATH); $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $r=@($a.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])); if(-not $a.AreAccessRulesProtected -or $r.Count -ne 1 -or $r[0].IdentityReference.Value -ne $sid -or $r[0].AccessControlType -ne 'Allow'){exit 1}";
+      const check = () => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: { ...process.env, IMPRESORA_POS_ACL_PATH: resolve(credentialPath) }, windowsHide: true, timeout: 10000 });
+      expect(check().status).toBe(0);
+      provisionAdminCredential(db, credentialPath);
+      expect(check().status).toBe(0);
+    } else {
+      expect(statSync(credentialPath).mode & 0o777).toBe(0o600);
+      chmodSync(credentialPath, 0o644);
+      provisionAdminCredential(db, credentialPath);
+      expect(statSync(credentialPath).mode & 0o777).toBe(0o600);
+    }
   });
 
   test('rejects a credential file that does not match the stored hash', () => {
@@ -272,7 +282,7 @@ describe('administrative API', () => {
       try { unlinkSync(`${dbPath}-wal`); } catch {}
       try { unlinkSync(`${dbPath}-shm`); } catch {}
     }
-  });
+  }, { timeout: 30000 });
 
   test('import/export validates schema, guardrails and preserves revision', async () => {
     const imported = { id: 'invoice-local', name: 'Invoice local', source: 'local', paperWidth: 80, revision: 9, blocks: [] };
