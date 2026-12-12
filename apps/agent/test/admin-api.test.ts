@@ -218,7 +218,7 @@ describe('administrative API', () => {
     expect((await json(`${baseUrl}/admin/credential`, { headers: auth() })).status).toBe(404);
     if (process.platform === 'win32') {
       const script = "$a=Get-Acl -LiteralPath $env:IMPRESORA_POS_ACL_PATH; $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $r=@($a.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])); if(-not $a.AreAccessRulesProtected -or $r.Count -ne 1 -or $r[0].IdentityReference.Value -ne $sid -or $r[0].AccessControlType -ne 'Allow'){exit 1}";
-      const check = () => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, IMPRESORA_POS_ACL_PATH: resolve(credentialPath) }, windowsHide: true, timeout: 10000 });
+      const check = () => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: { ...process.env, IMPRESORA_POS_ACL_PATH: resolve(credentialPath) }, windowsHide: true, timeout: 10000 });
       expect(check().status).toBe(0);
       provisionAdminCredential(db, credentialPath);
       expect(check().status).toBe(0);

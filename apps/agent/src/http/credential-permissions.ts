@@ -25,11 +25,12 @@ export function secureCredentialFile(path: string): void {
     if ((statSync(path).mode & 0o777) !== 0o600) chmodSync(path, 0o600);
     return;
   }
-  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SECURE_WINDOWS_FILE], {
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(SECURE_WINDOWS_FILE, 'utf16le').toString('base64')], {
     env: { ...process.env, IMPRESORA_POS_ACL_PATH: resolve(path) },
     windowsHide: true,
     timeout: 10000,
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
   });
-  if (result.error || result.status !== 0) throw new Error('ADMIN_CREDENTIAL_ACL_FAILED');
+  if (result.error || result.status !== 0) throw new Error('ADMIN_CREDENTIAL_ACL_FAILED: ' + (result.error?.message ?? result.stderr?.trim().slice(0, 500) ?? 'Windows ACL command failed'));
 }
